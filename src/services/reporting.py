@@ -666,6 +666,71 @@ class ReportingService:
             "updated_at": datetime.utcnow().isoformat()
         }
 
+    async def get_season_report(self, year: Optional[int] = None) -> Dict[str, Any]:
+        """Get standings and the scoring deaths that produced them."""
+        target_year = year if year else current_year()
+        return await reporting_cache.get_or_compute(
+            f"season_report_{target_year}",
+            lambda: self._compute_season_report(target_year)
+        )
+
+    async def _compute_season_report(self, target_year: int) -> Dict[str, Any]:
+        """Replay a season's deaths in order, tracking totals and ranks."""
+        players = await self.db.get_players(target_year)
+        names = {p["id"]: p["name"] for p in players}
+        all_picks = await self.db.batch_get_player_picks(list(names), target_year)
+        people = await self.db.batch_get_people(
+            list({pick["person_id"] for picks in all_picks.values() for pick in picks})
+        )
+
+        deaths = []
+        for player_id, picks in all_picks.items():
+            for pick in picks:
+                person = people.get(pick["person_id"])
+                metadata = person["metadata"] if person else {}
+                death_date = metadata.get("DeathDate")
+                if not death_date or not death_date.startswith(f"{target_year}-"):
+                    continue
+                deaths.append({
+                    "date": death_date,
+                    "person_id": pick["person_id"],
+                    "person_name": person["name"],
+                    "age": metadata.get("Age"),
+                    "points": 50 + (100 - metadata.get("Age", 0)),
+                    "player_id": player_id,
+                    "player_name": names[player_id],
+                })
+        deaths.sort(key=lambda d: (d["date"], d["person_name"]))
+
+        totals = {player_id: 0 for player_id in names}
+        hits = dict(totals)
+
+        def rank(player_id):
+            # Tied players share a rank
+            return 1 + sum(t > totals[player_id] for t in totals.values())
+
+        for death in deaths:
+            player_id = death["player_id"]
+            death["previous_rank"] = rank(player_id)
+            totals[player_id] += death["points"]
+            hits[player_id] += 1
+            death["total"] = totals[player_id]
+            death["rank"] = rank(player_id)
+
+        standings = [
+            {"player_id": pid, "player_name": name, "score": totals[pid],
+             "hits": hits[pid], "rank": rank(pid)}
+            for pid, name in names.items()
+        ]
+        standings.sort(key=lambda s: s["rank"])  # stable: ties keep draft order
+
+        return {
+            "year": target_year,
+            "standings": standings,
+            "deaths": deaths,
+            "updated_at": datetime.utcnow().isoformat(),
+        }
+
     def _get_age_range(self, age: int) -> Optional[str]:
         """Helper method to categorize age into ranges."""
         for range_info in self.age_ranges:

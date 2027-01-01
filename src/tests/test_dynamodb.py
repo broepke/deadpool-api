@@ -134,3 +134,14 @@ class TestGetPlayer:
         assert player["id"] == "p1"
         assert player["draft_order"] == 7
         assert player["name"] == "John Doe"
+
+
+async def test_batch_get_people_falls_back_when_batch_fails():
+    """A failed batch read falls back to individual reads."""
+    client, table = make_client()
+    client.dynamodb.batch_get_item.side_effect = RuntimeError("denied")
+    table.get_item.return_value = {"Item": {"PK": "PERSON#x", "SK": "DETAILS", "Name": "X"}}
+
+    people = await client.batch_get_people(["x"])
+
+    assert people["x"]["name"] == "X"

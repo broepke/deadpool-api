@@ -1,5 +1,5 @@
 from pydantic import BaseModel
-from typing import Dict, List, Any
+from typing import Dict, List, Any, Optional
 from datetime import datetime
 
 class AgeRangeStats(BaseModel):
@@ -89,3 +89,36 @@ class PlayerAnalyticsResponse(BaseModel):
     message: str
     data: List[PlayerStrategy]
     metadata: Dict[str, Any]
+
+class SeasonStanding(BaseModel):
+    """A player's position in a season."""
+    player_id: str
+    player_name: str
+    score: int
+    hits: int
+    rank: int
+
+class SeasonDeath(BaseModel):
+    """A scoring death and its effect on the player who picked them."""
+    date: str
+    person_id: str
+    person_name: str
+    age: Optional[int]
+    points: int
+    player_id: str
+    player_name: str
+    total: int
+    rank: int
+    previous_rank: int
+
+class SeasonReport(BaseModel):
+    """Standings and scoring deaths (oldest first) for a season."""
+    year: int
+    standings: List[SeasonStanding]
+    deaths: List[SeasonDeath]
+    updated_at: datetime
+
+class SeasonResponse(BaseModel):
+    """Response model for the season report."""
+    message: str
+    data: SeasonReport

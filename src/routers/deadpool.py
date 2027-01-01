@@ -30,6 +30,7 @@ from ..models.deadpool import (
 )
 from ..services.search import SearchService
 from ..services.picks import PicksService
+from ..services.life_status import look_up_person
 from ..utils.dynamodb import DynamoDBClient
 from ..utils.logging import cwlogger, Timer
 from ..utils.season import current_year as get_current_year
@@ -1394,6 +1395,7 @@ async def draft_person(draft_request: DraftRequest):
     2. Can draft someone from previous years
     3. Creates new person entry if not found in database
     4. Creates player pick entry for the drafting player
+    5. Cannot draft someone who has already died
     """
     with Timer() as timer:
         try:
@@ -1433,11 +1435,13 @@ async def draft_person(draft_request: DraftRequest):
             # Use fuzzy name matching to find existing person
             existing_person = None
             best_match_score = 0
+            is_exact_match = False
             for person in people:
                 match_result = names_match(person["name"], draft_request.name)
                 if match_result["match"] and match_result["similarity"] > best_match_score:
                     existing_person = person
                     best_match_score = match_result["similarity"]
+                    is_exact_match = match_result["exact_match"]
                     
                     cwlogger.info(
                         "DRAFT_NAME_MATCH",
@@ -1507,6 +1511,42 @@ async def draft_person(draft_request: DraftRequest):
                 raise HTTPException(
                     status_code=400,
                     detail=f"Player has reached the maximum of 20 active picks for {current_year}",
+                )
+
+            # Reject people who have already died
+            found = look_up_person(draft_request.name)
+            found_alive = bool(found) and found["death_year"] is None
+            found_dead = bool(found) and found["death_year"] is not None
+            death_year = None
+            if existing_person and existing_person["metadata"].get("DeathDate"):
+                if found_alive and not is_exact_match:
+                    # A living person whose name resembles a dead one, such as
+                    # "Tim Conway Jr." and "Tim Conway"
+                    existing_person = None
+                else:
+                    death_year = existing_person["metadata"]["DeathDate"][:4]
+            elif found_dead:
+                # Trust our record if it is linked to a different person
+                known_id = (existing_person or {}).get("metadata", {}).get("WikiID")
+                if not known_id or known_id == found["wiki_id"]:
+                    death_year = found["death_year"]
+
+            if death_year:
+                cwlogger.warning(
+                    "DRAFT_DECEASED",
+                    "Attempted to draft someone who has died",
+                    data={
+                        "player_id": draft_request.player_id,
+                        "person_name": draft_request.name,
+                        "death_year": death_year,
+                    },
+                )
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        f"{draft_request.name} died in {death_year}. If you mean "
+                        "someone else with this name, enter their fuller name."
+                    ),
                 )
 
             # If person exists in database but wasn't picked this year, use their ID

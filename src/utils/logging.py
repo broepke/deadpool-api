@@ -83,10 +83,11 @@ class CloudWatchLogger:
         event_type: str,
         message: str,
         data: Optional[Dict[str, Any]] = None,
-        context: Optional[Dict[str, Any]] = None
+        context: Optional[Dict[str, Any]] = None,
+        error: Optional[Exception] = None
     ) -> None:
         """Log a WARNING level message."""
-        logger.warning(self._format_log("WARNING", event_type, message, data, context))
+        logger.warning(self._format_log("WARNING", event_type, message, data, context, error))
         
     def error(
         self,

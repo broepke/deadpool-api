@@ -164,3 +164,43 @@ class TestLeaderboardAndDrafting:
         with patch_db(FakeDB(players=PLAYERS, people={}, picks={})):
             resp = client.post(f"{BASE}/draft", json={"name": "Someone", "player_id": "ghost"})
         assert resp.status_code == 404
+
+
+class TestDraftDeceased:
+    LIVING = {"wiki_id": "Q1", "death_year": None}
+    DEAD = {"wiki_id": "Q2", "death_year": 2019}
+
+    def draft(self, name, people=None):
+        fake = FakeDB(players=PLAYERS, people=people or {}, picks={})
+        with patch_db(fake):
+            resp = client.post(f"{BASE}/draft", json={"name": name, "player_id": "P1"})
+        return resp, fake
+
+    def person(self, name, **metadata):
+        return {"x": {"id": "x", "name": name, "status": "active", "metadata": metadata}}
+
+    def test_rejects_dead_person_not_in_database(self, no_wikipedia):
+        no_wikipedia.return_value = self.DEAD
+        resp, fake = self.draft("Tim Conway")
+        assert resp.status_code == 400
+        assert "died in 2019" in resp.json()["detail"]
+        assert fake.created_people == [] and fake.created_picks == []
+
+    def test_rejects_dead_person_in_database_when_lookup_fails(self):
+        resp, fake = self.draft(
+            "Tim Conway", self.person("Tim Conway", DeathDate="2019-05-14"))
+        assert resp.status_code == 400
+        assert fake.created_picks == []
+
+    def test_allows_living_person_with_similar_name(self, no_wikipedia):
+        no_wikipedia.return_value = self.LIVING
+        resp, fake = self.draft(
+            "Tim Conway Jr.", self.person("Tim Conway", DeathDate="2019-05-14"))
+        assert resp.status_code == 200
+        assert resp.json()["data"]["is_new"] is True
+        assert fake.created_picks[0][1] != "x"
+
+    def test_trusts_record_linked_to_a_different_person(self, no_wikipedia):
+        no_wikipedia.return_value = self.DEAD
+        resp, _ = self.draft("John Smith", self.person("John Smith", WikiID="Q99"))
+        assert resp.status_code == 200

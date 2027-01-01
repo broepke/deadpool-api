@@ -5,7 +5,8 @@ from ..models.reporting import (
     TimeAnalyticsResponse,
     DemographicResponse,
     CategoryResponse,
-    PlayerAnalyticsResponse
+    PlayerAnalyticsResponse,
+    SeasonResponse,
 )
 from ..services.reporting import ReportingService
 from ..utils.dynamodb import DynamoDBClient
@@ -17,6 +18,48 @@ router = APIRouter(
     tags=["deadpool-reporting"],
     responses={404: {"description": "Not found"}},
 )
+
+@router.get("/season", response_model=SeasonResponse)
+async def get_season_report(
+    year: Optional[int] = Query(None, description="Season to report on (defaults to current year)")
+):
+    """
+    Get a season's standings and every scoring death, oldest first, with the
+    picking player's running total and rank after each one.
+    """
+    with Timer() as timer:
+        target_year = year if year else current_year()
+        try:
+            cwlogger.info(
+                "GET_SEASON_REPORT_START",
+                "Retrieving season report",
+                data={"year": target_year},
+            )
+
+            report = await ReportingService(DynamoDBClient()).get_season_report(target_year)
+
+            cwlogger.info(
+                "GET_SEASON_REPORT_COMPLETE",
+                "Successfully retrieved season report",
+                data={
+                    "year": target_year,
+                    "death_count": len(report["deaths"]),
+                    "elapsed_ms": timer.elapsed_ms,
+                },
+            )
+            return {"message": "Successfully retrieved season report", "data": report}
+
+        except Exception as e:
+            cwlogger.error(
+                "GET_SEASON_REPORT_ERROR",
+                "Error retrieving season report",
+                error=e,
+                data={"year": target_year, "elapsed_ms": timer.elapsed_ms},
+            )
+            raise HTTPException(
+                status_code=500,
+                detail="An error occurred while retrieving the season report"
+            )
 
 @router.get("/overview", response_model=OverviewResponse)
 async def get_overview_stats(

@@ -180,3 +180,21 @@ async def test_get_category_analysis_returns_empty_when_untracked():
     assert result["data"] == []
     assert result["metadata"]["categories_tracked"] is False
     assert result["metadata"]["year"] == 2026
+
+
+async def test_season_report_tracks_totals_and_ranks():
+    """Deaths are replayed in date order with running totals and ranks."""
+    report = await ReportingService(MockDynamoDBClient()).get_season_report(2025)
+
+    assert [
+        (d["person_name"], d["points"], d["total"], d["previous_rank"], d["rank"])
+        for d in report["deaths"]
+    ] == [("Test Person 1", 85, 85, 1, 1), ("Test Person 2", 75, 160, 1, 1)]
+    assert [(s["player_id"], s["score"], s["hits"], s["rank"])
+            for s in report["standings"]] == [("player1", 160, 2, 1), ("player2", 0, 0, 2)]
+
+
+async def test_season_report_ignores_other_years():
+    report = await ReportingService(MockDynamoDBClient()).get_season_report(2026)
+    assert report["deaths"] == []
+    assert [s["rank"] for s in report["standings"]] == [1, 1]
