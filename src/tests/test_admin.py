@@ -2,12 +2,10 @@
 from unittest.mock import patch
 
 import pytest
-from fastapi.testclient import TestClient
 
-from ..main import app
 from ..services import deaths
 from ..utils.dynamodb import DynamoDBClient
-from .test_deadpool_router import PLAYERS, FakeDB
+from .test_deadpool_router import PLAYERS, FakeDB, caller
 
 BASE = "/api/v1/deadpool/admin"
 
@@ -24,14 +22,6 @@ class AdminDB(FakeDB):
         metadata = self._people[person_id]["metadata"]
         del metadata["DeathDate"], metadata["DeathSource"]
         metadata["Age"] = age
-
-
-def caller(sub):
-    """A client whose requests look like API Gateway verified this player."""
-    async def wrapped(scope, receive, send):
-        claims = {"authorizer": {"claims": {"sub": sub}}} if sub else {}
-        await app({**scope, "aws.event": {"requestContext": claims}}, receive, send)
-    return TestClient(wrapped, raise_server_exceptions=False)
 
 
 @pytest.fixture
@@ -127,3 +117,46 @@ async def test_player_update_cannot_grant_admin():
     await client.update_player("p1", {"metadata": {"IsAdmin": True, "Note": "ok"}})
     item = client.table.put_item.call_args.kwargs["Item"]
     assert "IsAdmin" not in item and item["Note"] == "ok"
+
+
+OLD = "/api/v1/deadpool"
+
+
+@pytest.mark.parametrize("sub", [None, "P1"])
+@pytest.mark.parametrize("path, body", [
+    ("/players/P1", {"name": "X"}),
+    ("/people/known", {"name": "X", "metadata": {"DeathDate": "2027-01-01"}}),
+    ("/draft-order/P1?year=2027&draft_order=1", None),
+    ("/picks/P1", {"person_id": "known", "year": 2027}),
+])
+def test_edit_endpoints_are_admin_only(db, sub, path, body):
+    assert caller(sub).put(OLD + path, json=body).status_code == 403
+    assert db.created_people == [] and db.created_picks == []
+
+
+def test_admin_passes_edit_checks(db):
+    resp = caller("boss").put(f"{OLD}/people/known", json={"name": "Renamed"})
+    assert resp.status_code == 200
+
+
+@pytest.mark.parametrize("sub", [None, "P2"])
+@pytest.mark.parametrize("method, path", [
+    ("GET", "/players/P1"),
+    ("PUT", "/players/P1/profile"),
+    ("POST", "/players/P1/phone/request-verification"),
+    ("POST", "/players/P1/phone/verify"),
+])
+def test_profiles_are_private(db, sub, method, path):
+    assert caller(sub).request(method, OLD + path, json={}).status_code == 403
+
+
+@pytest.mark.parametrize("sub", ["P1", "boss"])
+def test_player_and_admin_can_read_profile(db, sub):
+    assert caller(sub).get(f"{OLD}/players/P1").json()["data"]["name"] == "Player One"
+
+
+@pytest.mark.parametrize("sub", [None, "P2", "boss"])
+def test_plain_draft_is_only_for_yourself(db, sub):
+    resp = caller(sub).post(f"{OLD}/draft", json={"name": "Fresh Face", "player_id": "P1"})
+    assert resp.status_code == 403
+    assert db.created_picks == []

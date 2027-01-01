@@ -13,6 +13,14 @@ client = TestClient(app, raise_server_exceptions=False)
 BASE = "/api/v1/deadpool"
 
 
+def caller(sub):
+    """A client whose requests look like API Gateway verified this player."""
+    async def wrapped(scope, receive, send):
+        claims = {"authorizer": {"claims": {"sub": sub}}} if sub else {}
+        await app({**scope, "aws.event": {"requestContext": claims}}, receive, send)
+    return TestClient(wrapped, raise_server_exceptions=False)
+
+
 class FakeDB:
     """Configurable in-memory DynamoDBClient stand-in for router tests."""
 
@@ -85,7 +93,7 @@ class TestPlayers:
 
     def test_get_player_not_found(self):
         with patch_db(FakeDB(players=PLAYERS)):
-            resp = client.get(f"{BASE}/players/nope?year=2026")
+            resp = caller("nope").get(f"{BASE}/players/nope?year=2026")
         assert resp.status_code == 404
 
 
@@ -143,7 +151,7 @@ class TestLeaderboardAndDrafting:
     def test_draft_new_person(self):
         fake = FakeDB(players=PLAYERS, people={}, picks={"P1": [], "P2": []})
         with patch_db(fake):
-            resp = client.post(f"{BASE}/draft", json={"name": "Fresh Face", "player_id": "P1"})
+            resp = caller("P1").post(f"{BASE}/draft", json={"name": "Fresh Face", "player_id": "P1"})
         assert resp.status_code == 200
         body = resp.json()["data"]
         assert body["is_new"] is True
@@ -156,13 +164,13 @@ class TestLeaderboardAndDrafting:
         picks = {"P1": [{"person_id": "x", "year": 2026, "timestamp": "2026-01-02T00:00:00"}],
                  "P2": []}
         with patch_db(FakeDB(players=PLAYERS, people=people, picks=picks)):
-            resp = client.post(f"{BASE}/draft", json={"name": "Jane Doe", "player_id": "P2"})
+            resp = caller("P2").post(f"{BASE}/draft", json={"name": "Jane Doe", "player_id": "P2"})
         assert resp.status_code == 400
         assert "already been drafted" in resp.json()["detail"]
 
     def test_draft_unknown_player(self):
         with patch_db(FakeDB(players=PLAYERS, people={}, picks={})):
-            resp = client.post(f"{BASE}/draft", json={"name": "Someone", "player_id": "ghost"})
+            resp = caller("ghost").post(f"{BASE}/draft", json={"name": "Someone", "player_id": "ghost"})
         assert resp.status_code == 404
 
 
@@ -173,7 +181,7 @@ class TestDraftDeceased:
     def draft(self, name, people=None):
         fake = FakeDB(players=PLAYERS, people=people or {}, picks={})
         with patch_db(fake):
-            resp = client.post(f"{BASE}/draft", json={"name": name, "player_id": "P1"})
+            resp = caller("P1").post(f"{BASE}/draft", json={"name": name, "player_id": "P1"})
         return resp, fake
 
     def person(self, name, **metadata):

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, Query, Path
+from fastapi import APIRouter, Depends, HTTPException, Query, Path, Request
 from typing import Optional
 import uuid
 from datetime import datetime, timedelta
@@ -31,6 +31,7 @@ from ..models.deadpool import (
 from ..services.search import SearchService
 from ..services.picks import PicksService
 from ..services.life_status import look_up_person
+from ..utils.admin import require_admin, require_self, require_self_or_admin
 from ..utils.caching import clear_caches
 from ..utils.dynamodb import DynamoDBClient
 from ..utils.logging import cwlogger, Timer
@@ -138,7 +139,11 @@ async def get_players(
             )
 
 
-@router.get("/players/{player_id}", response_model=SinglePlayerResponse)
+@router.get(
+    "/players/{player_id}",
+    response_model=SinglePlayerResponse,
+    dependencies=[Depends(require_self_or_admin)],
+)
 async def get_player(
     player_id: str = Path(..., description="The ID of the player to get"),
     year: Optional[int] = Query(
@@ -200,7 +205,11 @@ async def get_player(
             )
 
 
-@router.put("/players/{player_id}/profile", response_model=ProfileUpdateResponse)
+@router.put(
+    "/players/{player_id}/profile",
+    response_model=ProfileUpdateResponse,
+    dependencies=[Depends(require_self_or_admin)],
+)
 async def update_player_profile(
     player_id: str = Path(..., description="The ID of the player to update"),
     updates: PlayerProfileUpdate = None,
@@ -277,7 +286,11 @@ async def update_player_profile(
                 detail="An error occurred while updating player profile"
             )
 
-@router.post("/players/{player_id}/phone/request-verification", response_model=PhoneVerificationResponse)
+@router.post(
+    "/players/{player_id}/phone/request-verification",
+    response_model=PhoneVerificationResponse,
+    dependencies=[Depends(require_self_or_admin)],
+)
 async def request_phone_verification(
     player_id: str = Path(..., description="The ID of the player to verify phone for"),
     request: PhoneVerificationRequest = None,
@@ -395,7 +408,11 @@ async def request_phone_verification(
                 detail="An error occurred while processing the verification request"
             )
 
-@router.post("/players/{player_id}/phone/verify", response_model=CodeVerificationResponse)
+@router.post(
+    "/players/{player_id}/phone/verify",
+    response_model=CodeVerificationResponse,
+    dependencies=[Depends(require_self_or_admin)],
+)
 async def verify_phone_code(
     player_id: str = Path(..., description="The ID of the player to verify code for"),
     request: CodeVerificationRequest = None,
@@ -528,7 +545,11 @@ async def verify_phone_code(
                 detail="An error occurred while verifying the phone code"
             )
 
-@router.put("/players/{player_id}", response_model=PlayerResponse)
+@router.put(
+    "/players/{player_id}",
+    response_model=PlayerResponse,
+    dependencies=[Depends(require_admin)],
+)
 async def update_player(
     player_id: str = Path(..., description="The ID of the player to update or create"),
     updates: PlayerUpdate = None,
@@ -789,7 +810,11 @@ async def get_person(
             )
 
 
-@router.put("/people/{person_id}", response_model=PersonResponse)
+@router.put(
+    "/people/{person_id}",
+    response_model=PersonResponse,
+    dependencies=[Depends(require_admin)],
+)
 async def update_person(
     person_id: str = Path(..., description="The ID of the person to update or create"),
     updates: PersonUpdate = None,
@@ -1009,7 +1034,11 @@ async def get_draft_order(
             )
 
 
-@router.put("/draft-order/{player_id}", response_model=DraftOrderListResponse)
+@router.put(
+    "/draft-order/{player_id}",
+    response_model=DraftOrderListResponse,
+    dependencies=[Depends(require_admin)],
+)
 async def update_draft_order(
     player_id: str = Path(..., description="The ID of the player to update"),
     year: int = Query(..., description="The year for the draft order"),
@@ -1076,7 +1105,11 @@ async def update_draft_order(
             )
 
 
-@router.put("/picks/{player_id}", response_model=PlayerPickResponse)
+@router.put(
+    "/picks/{player_id}",
+    response_model=PlayerPickResponse,
+    dependencies=[Depends(require_admin)],
+)
 async def update_player_pick(
     player_id: str = Path(..., description="The ID of the player to update picks for"),
     updates: PlayerPickUpdate = None,
@@ -1388,6 +1421,12 @@ async def get_picks(
 
 
 @router.post("/draft", response_model=DraftResponse)
+async def draft_own_pick(draft_request: DraftRequest, request: Request):
+    """Draft for yourself. Admins draft for others through /admin/draft."""
+    require_self(request, draft_request.player_id)
+    return await draft_person(draft_request)
+
+
 async def draft_person(draft_request: DraftRequest):
     """
     Draft a person for the current year.

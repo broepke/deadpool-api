@@ -42,7 +42,7 @@ Request flow: API Gateway → `lambda_function.lambda_handler` (Mangum, `lifespa
 - **`src/routers/deadpool.py`** — the bulk of the API under prefix `/api/v1/deadpool` (players, people, picks, draft order, the `/draft` action, leaderboard, profile/phone verification).
 - **`src/routers/reporting.py`** — analytics endpoints under `/api/v1/deadpool/reporting`.
 - **`src/routers/admin.py`** — admin-only actions under `/api/v1/deadpool/admin` (record or undo a death, draft for a player).
-- **`src/services/`** — business logic split out from routers: `picks.py`, `reporting.py`, `search.py`.
+- **`src/services/`** — business logic split out from routers: `picks.py`, `reporting.py`, `history.py` (all-time standings and results by age), `search.py`.
 - **`src/utils/dynamodb.py`** — `DynamoDBClient`, the single gateway to DynamoDB. All key construction/parsing lives here.
 - **`src/utils/logging.py` + `src/middleware/logging.py`** — structured JSON logging for CloudWatch Insights (see below).
 
@@ -72,9 +72,15 @@ Conventions that matter when touching `dynamodb.py`:
 - **Scoring**: a death scores `50 + (100 - age)` (see `src/services/reporting.py`).
 - Year defaults to `current_year()` (`src/utils/season.py`) throughout when not passed explicitly. It flips at midnight US Eastern; don't use `datetime.now().year`, since Lambda runs in UTC. The frontend's `seasonUtils.ts` uses the same rule.
 
-### Admin access
+### Access control
 
-Admins are players with `IsAdmin = true` on their `DETAILS` record. API Gateway's Cognito authorizer verifies the caller's ID token on `/admin/{proxy+}`, and `require_admin` (`src/utils/admin.py`) checks the flag for the verified player. There is no authorizer locally, so admin endpoints return 403 there. Every other endpoint is protected only by the API key shipped in the frontend, so never let them set `IsAdmin`.
+API Gateway's Cognito authorizer verifies the caller's ID token on the routes below and passes the claims to the app. The checks live in `src/utils/admin.py`. There is no authorizer locally, so all of these return 403 there.
+
+- **Admins only:** everything under `/admin/`, and `PUT` on `/people/{id}`, `/players/{id}`, `/picks/{id}` and `/draft-order/{id}`. Admins are players with `IsAdmin = true` on their `DETAILS` record.
+- **The player themselves, or an admin:** `GET /players/{id}` (it includes the phone number), `/players/{id}/profile` and `/players/{id}/phone/*`.
+- **The player themselves:** `POST /draft`. Admins draft for others with `POST /admin/draft`.
+
+Everything else is read-only and protected only by the API key shipped in the frontend. A new endpoint that writes, or returns private data, needs both the authorizer on its gateway method and one of these checks.
 
 Grant it with:
 

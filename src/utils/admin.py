@@ -1,8 +1,8 @@
-"""Admin authorization.
+"""Who is calling, and what they are allowed to do.
 
-API Gateway verifies the caller's Cognito token on /admin routes and passes the
-claims along. Callers can't supply these themselves, and other routes never
-have them. Admins are players whose DETAILS record has IsAdmin = true.
+On routes with the Cognito authorizer, API Gateway verifies the caller's token
+and passes the claims along. Callers can't supply these themselves, and routes
+without the authorizer never have them. Admins are players whose DETAILS record has IsAdmin = true.
 """
 from typing import Optional
 
@@ -29,3 +29,20 @@ async def require_admin(request: Request) -> str:
         data={"player_id": caller_id, "path": request.url.path},
     )
     raise HTTPException(status_code=403, detail="Admin access is required")
+
+
+def require_self(request: Request, player_id: str) -> None:
+    """Allow only the signed-in player to act as player_id."""
+    caller_id = get_caller_id(request)
+    if not caller_id or caller_id != player_id:
+        cwlogger.warning(
+            "PLAYER_DENIED", "Player tried to act as someone else",
+            data={"player_id": caller_id, "target_id": player_id, "path": request.url.path},
+        )
+        raise HTTPException(status_code=403, detail="You can only do this for yourself")
+
+
+async def require_self_or_admin(request: Request, player_id: str) -> None:
+    """FastAPI dependency for /players/{player_id} routes."""
+    if get_caller_id(request) != player_id:
+        await require_admin(request)
