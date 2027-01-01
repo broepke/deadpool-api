@@ -145,3 +145,15 @@ async def test_batch_get_people_falls_back_when_batch_fails():
     people = await client.batch_get_people(["x"])
 
     assert people["x"]["name"] == "X"
+
+
+async def test_create_person_with_pick_is_one_transaction():
+    client, table = make_client()
+    result = await client.create_person_with_pick("p1", "person-9", "Fresh Face", 2027)
+    table.put_item.assert_not_called()
+    write = client.dynamodb.meta.client.transact_write_items
+    write.assert_called_once()
+    person, pick = [t["Put"]["Item"] for t in write.call_args.kwargs["TransactItems"]]
+    assert (person["PK"], person["SK"], person["Name"]) == ("PERSON#person-9", "DETAILS", "Fresh Face")
+    assert (pick["PK"], pick["SK"]) == ("PLAYER#p1", "PICK#2027#person-9")
+    assert pick["Timestamp"] == result["timestamp"]

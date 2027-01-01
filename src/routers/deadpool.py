@@ -29,6 +29,7 @@ from ..models.deadpool import (
     SearchResponse,
 )
 from ..services.search import SearchService
+from ..services.history import FIRST_SEASON
 from ..services.picks import PicksService
 from ..services.life_status import look_up_person
 from ..utils.admin import require_admin, require_self, require_self_or_admin
@@ -1592,6 +1593,9 @@ async def draft_person(draft_request: DraftRequest):
             # If person exists in database but wasn't picked this year, use their ID
             if existing_person:
                 person_id = existing_person["id"]
+                player_pick = await db.update_player_pick(
+                    draft_request.player_id, person_id, current_year
+                )
                 cwlogger.info(
                     "DRAFT_PERSON",
                     "Using existing person record",
@@ -1604,9 +1608,12 @@ async def draft_person(draft_request: DraftRequest):
                     },
                 )
             else:
-                # Create new person with UUID
+                # Create the person and the pick together, so a failure can't
+                # leave a person nobody picked
                 person_id = str(uuid.uuid4())
-                await db.update_person(person_id, {"name": draft_request.name})
+                player_pick = await db.create_person_with_pick(
+                    draft_request.player_id, person_id, draft_request.name, current_year
+                )
                 cwlogger.info(
                     "DRAFT_PERSON",
                     "Created new person record",
@@ -1617,11 +1624,6 @@ async def draft_person(draft_request: DraftRequest):
                     },
                 )
 
-            # Create player pick entry
-            # Pass person_id directly as a string to avoid storing it as a dictionary
-            player_pick = await db.update_player_pick(
-                draft_request.player_id, person_id, current_year
-            )
             clear_caches()  # so the next drafter is right straight away
 
             cwlogger.info(
@@ -1766,7 +1768,7 @@ async def get_picks_counts(
 @router.get("/picks/by-person/{person_id}", response_model=PaginatedPickDetailResponse)
 async def get_picks_by_person(
     person_id: str = Path(..., description="The ID of the person to get picks for"),
-    year: Optional[int] = Query(None, description="Filter picks by year (defaults to current year)"),
+    year: Optional[int] = Query(None, description="Filter picks by year (defaults to every season)"),
     limit: Optional[int] = Query(None, description="Limit the number of results returned. If not specified, pagination will be used."),
     page: Optional[int] = Query(1, description="Page number for paginated results", ge=1),
     page_size: Optional[int] = Query(10, description="Number of items per page", ge=1, le=100),
@@ -1803,80 +1805,43 @@ async def get_picks_by_person(
                 },
             )
 
-            # HOTFIX: Use direct database queries with error handling
             try:
-                # Determine years to search
-                if year is not None:
-                    years_to_search = [year]
-                else:
-                    # Search target year and previous years as fallback
-                    years_to_search = [target_year]
-                    if target_year == get_current_year():
-                        years_to_search.extend([target_year - 1, target_year - 2])
-                
+                # Without a year, cover every season so picks by players who
+                # have since left the game are still found
+                seasons = (
+                    [year] if year is not None
+                    else range(FIRST_SEASON, target_year + 1)
+                )
+                entrants = {
+                    season: {p["id"]: p for p in await db.get_players(season)}
+                    for season in seasons
+                }
+                player_ids = {pid for players in entrants.values() for pid in players}
+
                 all_picks = []
-                unique_picks = set()
-                
-                for search_year in years_to_search:
-                    try:
-                        # Get players for this year with error handling
-                        players = await db.get_players(search_year)
-                        if not players:
-                            cwlogger.info(
-                                "GET_PICKS_BY_PERSON_NO_PLAYERS",
-                                f"No players found for year {search_year}",
-                                data={"year": search_year, "person_id": person_id}
-                            )
+                for player_id in player_ids:
+                    for pick in await db.get_player_picks(player_id, year):
+                        player = entrants.get(pick["year"], {}).get(player_id)
+                        if pick["person_id"] != person_id or player is None:
                             continue
-                        
-                        # Check each player's picks
-                        for player in players:
-                            try:
-                                player_picks = await db.get_player_picks(player["id"], search_year)
-                                
-                                for pick in player_picks:
-                                    if pick["person_id"] == person_id:
-                                        unique_key = f"{player['id']}_{person_id}_{pick['year']}"
-                                        
-                                        if unique_key not in unique_picks:
-                                            unique_picks.add(unique_key)
-                                            
-                                            pick_detail = {
-                                                "player_id": player["id"],
-                                                "player_name": player["name"],
-                                                "draft_order": player["draft_order"],
-                                                "pick_person_id": person_id,
-                                                "pick_person_name": person["name"],
-                                                "pick_person_age": person["metadata"].get("Age"),
-                                                "pick_person_birth_date": person["metadata"].get("BirthDate"),
-                                                "pick_person_death_date": person["metadata"].get("DeathDate"),
-                                                "pick_timestamp": pick["timestamp"],
-                                                "year": pick["year"],
-                                            }
-                                            all_picks.append(pick_detail)
-                            
-                            except Exception as e:
-                                cwlogger.error(
-                                    "GET_PICKS_BY_PERSON_PLAYER_ERROR",
-                                    f"Error getting picks for player {player['id']}",
-                                    error=e,
-                                    data={"player_id": player["id"], "year": search_year}
-                                )
-                                # Continue with other players
-                                continue
-                    
-                    except Exception as e:
-                        cwlogger.error(
-                            "GET_PICKS_BY_PERSON_YEAR_ERROR",
-                            f"Error processing year {search_year}",
-                            error=e,
-                            data={"year": search_year, "person_id": person_id}
-                        )
-                        # Continue with other years
-                        continue
-                
-                # Sort by timestamp descending
-                all_picks.sort(key=lambda x: x["pick_timestamp"] or "", reverse=True)
+                        all_picks.append({
+                            "player_id": player_id,
+                            "player_name": player["name"],
+                            "draft_order": player["draft_order"],
+                            "pick_person_id": person_id,
+                            "pick_person_name": person["name"],
+                            "pick_person_age": person["metadata"].get("Age"),
+                            "pick_person_birth_date": person["metadata"].get("BirthDate"),
+                            "pick_person_death_date": person["metadata"].get("DeathDate"),
+                            "pick_timestamp": pick["timestamp"],
+                            "year": pick["year"],
+                        })
+
+                # Newest season first. Carried-over picks keep their original
+                # timestamp, so that alone can't order them.
+                all_picks.sort(
+                    key=lambda x: (x["year"], x["pick_timestamp"] or ""), reverse=True
+                )
                 
                 total_items = len(all_picks)
                 

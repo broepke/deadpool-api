@@ -823,7 +823,7 @@ GET /api/v1/deadpool/picks/by-person/{person_id}
 Returns all picks for a specific person across all players. This endpoint is particularly useful for finding out who picked a specific celebrity.
 
 Optional query parameters:
-- `year`: Filter picks by year (defaults to current year)
+- `year`: Filter picks by year (defaults to every season)
 - `page_size`: Number of items per page (default: 10, max: 100)
 - `page`: Page number for paginated results (default: 1)
 - `limit`: Alternative to pagination, returns a specific number of items
@@ -831,7 +831,7 @@ Optional query parameters:
 Examples:
 
 ```json
-# Get all picks for a specific person in the current year
+# Get all picks for a specific person, in every season
 GET /api/v1/deadpool/picks/by-person/8b3b23bc-be64-4b7d-949d-8080a5267ed5
 
 # Get picks for a specific person in a particular year

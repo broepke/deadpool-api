@@ -62,6 +62,10 @@ class FakeDB:
         self.created_people.append((person_id, updates))
         return {"id": person_id, "name": updates.get("name"), "status": "active", "metadata": {}}
 
+    async def create_person_with_pick(self, player_id, person_id, name, year):
+        await self.update_person(person_id, {"name": name})
+        return await self.update_player_pick(player_id, person_id, year)
+
     async def update_player_pick(self, player_id, person_id, year=None):
         self.created_picks.append((player_id, person_id, year))
         return {"player_id": player_id, "person_id": person_id, "year": year,
@@ -212,3 +216,35 @@ class TestDraftDeceased:
         no_wikipedia.return_value = self.DEAD
         resp, _ = self.draft("John Smith", self.person("John Smith", WikiID="Q99"))
         assert resp.status_code == 200
+
+
+class SeasonDB(FakeDB):
+    """Players differ by season, and picks are filtered by year."""
+
+    SEASONS = {2024: ["gone", "P1"], 2026: ["P1"], 2027: ["P1"]}
+
+    async def get_players(self, year=None):
+        return [{"id": pid, "name": pid, "draft_order": n, "year": year}
+                for n, pid in enumerate(self.SEASONS.get(year, []), 1)]
+
+    async def get_player_picks(self, player_id, year=None):
+        return [p for p in self._picks.get(player_id, []) if year in (None, p["year"])]
+
+
+class TestPicksByPerson:
+    def get(self, query=""):
+        def pick(year):
+            return {"person_id": "x", "year": year, "timestamp": "2024-01-08T00:00:00"}
+        fake = SeasonDB(
+            people={"x": {"id": "x", "name": "X", "metadata": {}}},
+            picks={"gone": [pick(2024)], "P1": [pick(2026), pick(2027)]})
+        with patch_db(fake), patch("src.routers.deadpool.get_current_year", return_value=2027):
+            resp = client.get(f"{BASE}/picks/by-person/x{query}")
+        assert resp.status_code == 200
+        return [(p["player_name"], p["year"]) for p in resp.json()["data"]]
+
+    def test_includes_players_who_left_long_ago(self):
+        assert self.get() == [("P1", 2027), ("P1", 2026), ("gone", 2024)]
+
+    def test_year_filter(self):
+        assert self.get("?year=2026") == [("P1", 2026)]

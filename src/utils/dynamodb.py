@@ -804,6 +804,38 @@ class DynamoDBClient:
                 status_code=500, detail=f"Error updating player pick: {str(e)}"
             )
 
+    async def create_person_with_pick(
+        self, player_id: str, person_id: str, name: str, year: int
+    ) -> Dict[str, Any]:
+        """Create a new person and a player's pick of them; both or neither."""
+        timestamp = datetime.utcnow().isoformat()
+        items = [
+            {
+                "PK": f"PERSON#{person_id}",
+                "SK": "DETAILS",
+                "Type": "Person",
+                "Name": name,
+            },
+            {
+                "PK": f"PLAYER#{player_id}",
+                "SK": f"PICK#{year}#{person_id}",
+                "Type": "Pick",
+                "Timestamp": timestamp,
+                "PersonID": person_id,
+                "Year": year,
+            },
+        ]
+        # The resource's own client converts Python values like Table does
+        self.dynamodb.meta.client.transact_write_items(TransactItems=[
+            {"Put": {"TableName": self.table_name, "Item": item}} for item in items
+        ])
+        return {
+            "player_id": player_id,
+            "person_id": person_id,
+            "year": year,
+            "timestamp": timestamp,
+        }
+
     async def update_person(
         self, person_id: str, updates: Dict[str, Any]
     ) -> Dict[str, Any]:
