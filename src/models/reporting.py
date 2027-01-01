@@ -122,3 +122,40 @@ class SeasonResponse(BaseModel):
     """Response model for the season report."""
     message: str
     data: SeasonReport
+
+class SeasonResult(BaseModel):
+    """How a player did in one season."""
+    year: int
+    score: int
+    rank: int
+
+class PlayerHistory(BaseModel):
+    """A player's record across every season. Wins and average leave out the current one."""
+    player_id: str
+    player_name: str
+    points: int
+    hits: int
+    wins: int
+    average: Optional[int]
+    seasons: List[SeasonResult]
+
+class AgeBand(BaseModel):
+    """Finished-season results for picks of one age, and how many are picked now."""
+    label: str
+    picks: int
+    deaths: int
+    points: int
+    current_picks: int
+
+class History(BaseModel):
+    """All-time standings and results by age."""
+    years: List[int]
+    current_year: int
+    players: List[PlayerHistory]
+    ages: List[AgeBand]
+    unknown_age_picks: int
+
+class HistoryResponse(BaseModel):
+    """Response model for the history report."""
+    message: str
+    data: History

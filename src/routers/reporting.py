@@ -7,7 +7,9 @@ from ..models.reporting import (
     CategoryResponse,
     PlayerAnalyticsResponse,
     SeasonResponse,
+    HistoryResponse,
 )
+from ..services.history import HistoryService
 from ..services.reporting import ReportingService
 from ..utils.dynamodb import DynamoDBClient
 from ..utils.logging import cwlogger, Timer
@@ -59,6 +61,26 @@ async def get_season_report(
             raise HTTPException(
                 status_code=500,
                 detail="An error occurred while retrieving the season report"
+            )
+
+@router.get("/history", response_model=HistoryResponse)
+async def get_history():
+    """Get all-time standings, and how picks of each age have paid off."""
+    with Timer() as timer:
+        try:
+            history = await HistoryService(DynamoDBClient()).get_history()
+            cwlogger.info(
+                "GET_HISTORY_COMPLETE", "Successfully retrieved history",
+                data={"elapsed_ms": timer.elapsed_ms},
+            )
+            return {"message": "Successfully retrieved history", "data": history}
+        except Exception as e:
+            cwlogger.error(
+                "GET_HISTORY_ERROR", "Error retrieving history",
+                error=e, data={"elapsed_ms": timer.elapsed_ms},
+            )
+            raise HTTPException(
+                status_code=500, detail="An error occurred while retrieving the history"
             )
 
 @router.get("/overview", response_model=OverviewResponse)
