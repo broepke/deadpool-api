@@ -31,6 +31,7 @@ from ..models.deadpool import (
 from ..services.search import SearchService
 from ..services.picks import PicksService
 from ..services.life_status import look_up_person
+from ..utils.caching import clear_caches
 from ..utils.dynamodb import DynamoDBClient
 from ..utils.logging import cwlogger, Timer
 from ..utils.season import current_year as get_current_year
@@ -1582,6 +1583,7 @@ async def draft_person(draft_request: DraftRequest):
             player_pick = await db.update_player_pick(
                 draft_request.player_id, person_id, current_year
             )
+            clear_caches()  # so the next drafter is right straight away
 
             cwlogger.info(
                 "DRAFT_COMPLETE",

@@ -31,6 +31,10 @@ class Cache:
         if key in self._cache:
             del self._cache[key]
     
+    def clear(self) -> None:
+        """Remove every value from the cache."""
+        self._cache.clear()
+    
     async def get_or_compute(
         self,
         key: str,
@@ -48,3 +52,9 @@ class Cache:
 # Global cache instances
 reporting_cache = Cache()  # Default 5 minute TTL
 next_drafter_cache = Cache(ttl=30)  # 30 second TTL for next drafter lookups
+
+
+def clear_caches() -> None:
+    """Drop everything cached by this Lambda instance, after data changes."""
+    reporting_cache.clear()
+    next_drafter_cache.clear()

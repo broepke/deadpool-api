@@ -3,7 +3,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from src.routers import deadpool, reporting
+from src.routers import admin, deadpool, reporting
 from src.models.deadpool import RoutesResponse
 from src.middleware.logging import LoggingMiddleware
 from src.services.rollover import ensure_current_season
@@ -58,6 +58,7 @@ app.add_middleware(
 season_ready = [Depends(ensure_current_season)]
 app.include_router(deadpool.router, dependencies=season_ready)
 app.include_router(reporting.router, dependencies=season_ready)
+app.include_router(admin.router, dependencies=season_ready)
 
 @app.get("/", response_model=RoutesResponse)
 async def get_routes():

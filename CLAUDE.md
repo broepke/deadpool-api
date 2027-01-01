@@ -27,6 +27,8 @@ python -m pytest src/tests/test_routers.py::test_name -q
 ./deploy_lambda.sh
 ```
 
+**New endpoints also need an API Gateway route.** The gateway lists every path explicitly, and `deploy_lambda.sh` doesn't touch it. Without a route (plus a redeployed stage) a new endpoint returns 403 "Missing Authentication Token". Paths under `/admin/` are covered by a proxy route.
+
 `requirements-lambda.txt` pins the runtime deps that ship to Lambda (`fastapi==0.95.2`, `pydantic==1.10.26`, `mangum`, `rapidfuzz`). **Pydantic is v1** — use v1 model APIs (`Config`, `.dict()`, validators), not v2.
 
 The Lambda runs **Python 3.13** on **arm64**. `deploy_lambda.sh` builds manylinux wheels for that exact version and architecture, so the script's `--python-version` and `--platform` must match the Lambda runtime. A mismatch still deploys and runs, because pydantic and rapidfuzz silently fall back to pure Python, so check the architecture before changing either. Don't move to Python 3.14+ without first migrating to Pydantic v2 and a newer FastAPI: Pydantic v1 does not support 3.14, and the app fails at import (API Gateway returns 502).
@@ -39,6 +41,7 @@ Request flow: API Gateway → `lambda_function.lambda_handler` (Mangum, `lifespa
 - **`src/main.py`** — FastAPI app, CORS, global exception handler, mounts the two routers. CORS allow-list is hardcoded here for local dev + prod; API Gateway applies its own CORS via stage variables (see README).
 - **`src/routers/deadpool.py`** — the bulk of the API under prefix `/api/v1/deadpool` (players, people, picks, draft order, the `/draft` action, leaderboard, profile/phone verification).
 - **`src/routers/reporting.py`** — analytics endpoints under `/api/v1/deadpool/reporting`.
+- **`src/routers/admin.py`** — admin-only actions under `/api/v1/deadpool/admin` (record or undo a death, draft for a player).
 - **`src/services/`** — business logic split out from routers: `picks.py`, `reporting.py`, `search.py`.
 - **`src/utils/dynamodb.py`** — `DynamoDBClient`, the single gateway to DynamoDB. All key construction/parsing lives here.
 - **`src/utils/logging.py` + `src/middleware/logging.py`** — structured JSON logging for CloudWatch Insights (see below).
@@ -68,6 +71,21 @@ Conventions that matter when touching `dynamodb.py`:
 - **Next drafter** rotation: players with `< 20` active (alive) picks, sorted by total pick count then draft order; first one is up.
 - **Scoring**: a death scores `50 + (100 - age)` (see `src/services/reporting.py`).
 - Year defaults to `current_year()` (`src/utils/season.py`) throughout when not passed explicitly. It flips at midnight US Eastern; don't use `datetime.now().year`, since Lambda runs in UTC. The frontend's `seasonUtils.ts` uses the same rule.
+
+### Admin access
+
+Admins are players with `IsAdmin = true` on their `DETAILS` record. API Gateway's Cognito authorizer verifies the caller's ID token on `/admin/{proxy+}`, and `require_admin` (`src/utils/admin.py`) checks the flag for the verified player. There is no authorizer locally, so admin endpoints return 403 there. Every other endpoint is protected only by the API key shipped in the frontend, so never let them set `IsAdmin`.
+
+Grant it with:
+
+```bash
+aws dynamodb update-item --table-name Deadpool \
+  --key '{"PK":{"S":"PLAYER#<player_id>"},"SK":{"S":"DETAILS"}}' \
+  --update-expression "SET IsAdmin = :t" --condition-expression "attribute_exists(PK)" \
+  --expression-attribute-values '{":t":{"BOOL":true}}'
+```
+
+Deaths recorded by an admin have `DeathSource = "manual"`; only those can be undone.
 
 ### Season rollover
 

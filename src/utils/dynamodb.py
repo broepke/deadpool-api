@@ -7,6 +7,9 @@ from .logging import cwlogger, Timer
 from .season import current_year
 
 
+PROTECTED_PLAYER_FIELDS = {"PK", "SK", "IsAdmin"}
+
+
 class DynamoDBClient:
     """
     Utility class for DynamoDB operations.
@@ -587,7 +590,10 @@ class DynamoDBClient:
             # Handle metadata
             if updates.get("metadata"):
                 for key, value in updates["metadata"].items():
-                    item[key] = value
+                    # Callers of the player endpoint aren't verified, so they
+                    # must not be able to make someone an admin
+                    if key not in PROTECTED_PLAYER_FIELDS:
+                        item[key] = value
 
             # Create/Update player record
             self.table.put_item(Item=item)
@@ -836,3 +842,39 @@ class DynamoDBClient:
             raise HTTPException(
                 status_code=500, detail=f"Error updating person: {str(e)}"
             )
+
+    async def is_admin(self, player_id: str) -> bool:
+        """Whether a player has the admin flag. Any error means no."""
+        try:
+            response = self.table.get_item(
+                Key={"PK": f"PLAYER#{player_id}", "SK": "DETAILS"}, ConsistentRead=True
+            )
+            return response.get("Item", {}).get("IsAdmin") is True
+        except Exception as e:
+            cwlogger.error(
+                "ADMIN_CHECK_ERROR", "Error checking admin flag",
+                error=e, data={"player_id": player_id}
+            )
+            return False
+
+    async def record_death(
+        self, person_id: str, death_date: str, birth_date: str, age: int
+    ) -> None:
+        """Mark a person as dead. Raises if they don't exist or already are."""
+        self.table.update_item(
+            Key={"PK": f"PERSON#{person_id}", "SK": "DETAILS"},
+            UpdateExpression="SET DeathDate = :death, BirthDate = :birth, Age = :age, DeathSource = :source",
+            ConditionExpression="attribute_exists(PK) AND attribute_not_exists(DeathDate)",
+            ExpressionAttributeValues={
+                ":death": death_date, ":birth": birth_date, ":age": age, ":source": "manual"
+            },
+        )
+
+    async def clear_death(self, person_id: str, age: int) -> None:
+        """Undo record_death."""
+        self.table.update_item(
+            Key={"PK": f"PERSON#{person_id}", "SK": "DETAILS"},
+            UpdateExpression="SET Age = :age REMOVE DeathDate, DeathSource",
+            ConditionExpression="DeathSource = :source",
+            ExpressionAttributeValues={":age": age, ":source": "manual"},
+        )
