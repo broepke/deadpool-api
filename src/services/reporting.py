@@ -4,6 +4,7 @@ from typing import Dict, Optional, Any
 from collections import defaultdict
 from ..utils.dynamodb import DynamoDBClient
 from ..utils.caching import reporting_cache
+from ..utils.season import current_year
 
 class ReportingService:
     """Service class for handling reporting and analytics functionality."""
@@ -24,7 +25,7 @@ class ReportingService:
 
     async def get_overview_stats(self, year: Optional[int] = None) -> Dict[str, Any]:
         """Get high-level statistics about the current state of the game."""
-        target_year = year if year else datetime.now().year
+        target_year = year if year else current_year()
         cache_key = f"overview_stats_{target_year}"
 
         return await reporting_cache.get_or_compute(
@@ -142,7 +143,7 @@ class ReportingService:
         period: str = "monthly"
     ) -> Dict[str, Any]:
         """Get time-based analytics about picks and deaths."""
-        target_year = year if year else datetime.now().year
+        target_year = year if year else current_year()
         cache_key = f"time_analytics_{target_year}_{period}"
 
         return await reporting_cache.get_or_compute(
@@ -191,6 +192,10 @@ class ReportingService:
                         continue
 
                     pick_time = datetime.fromisoformat(pick["timestamp"])
+                    # Picks carried over from an earlier season keep their
+                    # original timestamp; count them at the season's start.
+                    if pick_time.year < target_year:
+                        pick_time = datetime(target_year, 1, 1)
                     period_key = self._get_period_key(pick_time, period)
                     age = person.get("metadata", {}).get("Age", 0)
 
@@ -264,7 +269,7 @@ class ReportingService:
         year: Optional[int] = None
     ) -> Dict[str, Any]:
         """Get demographic analysis of picks."""
-        target_year = year if year else datetime.now().year
+        target_year = year if year else current_year()
         cache_key = f"demographic_analysis_{target_year}"
 
         return await reporting_cache.get_or_compute(
@@ -391,7 +396,7 @@ class ReportingService:
         category dimension to aggregate on. Rather than 500, return a
         well-formed empty response that documents why no data is present.
         """
-        target_year = year if year else datetime.now().year
+        target_year = year if year else current_year()
         cache_key = f"category_analysis_{target_year}"
 
         return await reporting_cache.get_or_compute(
@@ -426,7 +431,7 @@ class ReportingService:
         year: Optional[int] = None
     ) -> Dict[str, Any]:
         """Get detailed analytics for player(s)."""
-        target_year = year if year else datetime.now().year
+        target_year = year if year else current_year()
         cache_key = f"player_analytics_{player_id or 'all'}_{target_year}"
 
         return await reporting_cache.get_or_compute(

@@ -1,6 +1,5 @@
 from fastapi import APIRouter, HTTPException, Query
 from typing import Optional
-from datetime import datetime
 from ..models.reporting import (
     OverviewResponse,
     TimeAnalyticsResponse,
@@ -11,6 +10,7 @@ from ..models.reporting import (
 from ..services.reporting import ReportingService
 from ..utils.dynamodb import DynamoDBClient
 from ..utils.logging import cwlogger, Timer
+from ..utils.season import current_year
 
 router = APIRouter(
     prefix="/api/v1/deadpool/reporting",
@@ -28,7 +28,7 @@ async def get_overview_stats(
     """
     with Timer() as timer:
         try:
-            target_year = year if year else datetime.now().year
+            target_year = year if year else current_year()
 
             cwlogger.info(
                 "GET_OVERVIEW_STATS_START",
@@ -78,7 +78,7 @@ async def get_time_analytics(
     """
     with Timer() as timer:
         try:
-            target_year = year if year else datetime.now().year
+            target_year = year if year else current_year()
 
             # Validate period parameter
             if period not in ["daily", "weekly", "monthly"]:
@@ -140,7 +140,7 @@ async def get_demographic_analysis(
     """
     with Timer() as timer:
         try:
-            target_year = year if year else datetime.now().year
+            target_year = year if year else current_year()
 
             cwlogger.info(
                 "GET_DEMOGRAPHIC_ANALYSIS_START",
@@ -188,7 +188,7 @@ async def get_category_analysis(
     """
     with Timer() as timer:
         try:
-            target_year = year if year else datetime.now().year
+            target_year = year if year else current_year()
 
             cwlogger.info(
                 "GET_CATEGORY_ANALYSIS_START",
@@ -237,7 +237,7 @@ async def get_player_analytics(
     """
     with Timer() as timer:
         try:
-            target_year = year if year else datetime.now().year
+            target_year = year if year else current_year()
 
             cwlogger.info(
                 "GET_PLAYER_ANALYTICS_START",

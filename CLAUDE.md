@@ -53,6 +53,7 @@ All entities live in one table keyed by composite `PK`/`SK`. Full ADR in `docs/d
 | Person (pickable) | `PERSON#{person_id}` | `DETAILS` |
 | Draft order | `YEAR#{year}` | `ORDER#{draft_order}#PLAYER#{player_id}` |
 | Player pick | `PLAYER#{player_id}` | `PICK#{year}#{person_id}` |
+| Rollover marker | `ROLLOVER#{year}` | `METADATA` |
 
 Conventions that matter when touching `dynamodb.py`:
 - Deceased status is implicit: a Person is "deceased" iff the `DeathDate` attribute exists. There is no status field.
@@ -65,7 +66,13 @@ Conventions that matter when touching `dynamodb.py`:
 - **Draft (`POST /draft`)** uses fuzzy name matching (`src/utils/name_matching.py`, rapidfuzz, 0.85 threshold) to find an existing Person and to reject a duplicate pick within the current year. New people are created on draft if no match.
 - **Next drafter** rotation: players with `< 20` active (alive) picks, sorted by total pick count then draft order; first one is up.
 - **Scoring**: a death scores `50 + (100 - age)` (see `src/services/reporting.py`).
-- Year defaults to `datetime.now().year` throughout when not passed explicitly.
+- Year defaults to `current_year()` (`src/utils/season.py`) throughout when not passed explicitly. It flips at midnight US Eastern; don't use `datetime.now().year`, since Lambda runs in UTC. The frontend's `seasonUtils.ts` uses the same rule.
+
+### Season rollover
+
+The new year sets itself up. `ensure_current_season` (`src/services/rollover.py`) is a dependency on both routers: the first API request of a new year copies the previous year's draft order and all picks who were alive on January 1st, keeping each pick's original `Timestamp`. Deaths on or after January 1st carry over and score in the new year.
+
+Writes are conditional and the `ROLLOVER#{year}` / `METADATA` marker is written last, so a failed run is retried by the next request. To redo a completed rollover, delete that marker; existing items are never overwritten. Look for `SEASON_ROLLOVER_*` events in CloudWatch.
 
 ### Caching
 

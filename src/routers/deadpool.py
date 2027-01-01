@@ -32,6 +32,7 @@ from ..services.search import SearchService
 from ..services.picks import PicksService
 from ..utils.dynamodb import DynamoDBClient
 from ..utils.logging import cwlogger, Timer
+from ..utils.season import current_year as get_current_year
 from ..utils.name_matching import names_match, get_player_name
 from ..utils.sns import (
     generate_verification_code,
@@ -100,7 +101,7 @@ async def get_players(
     """
     with Timer() as timer:
         try:
-            target_year = year if year else datetime.now().year
+            target_year = year if year else get_current_year()
 
             cwlogger.info(
                 "GET_PLAYERS_START",
@@ -147,7 +148,7 @@ async def get_player(
     """
     with Timer() as timer:
         try:
-            target_year = year if year else datetime.now().year
+            target_year = year if year else get_current_year()
 
             cwlogger.info(
                 "GET_PLAYER_START",
@@ -962,7 +963,7 @@ async def get_draft_order(
     """
     with Timer() as timer:
         try:
-            target_year = year if year else datetime.now().year
+            target_year = year if year else get_current_year()
 
             cwlogger.info(
                 "GET_DRAFT_ORDER_START",
@@ -1175,7 +1176,7 @@ async def get_player_picks(
     """
     with Timer() as timer:
         try:
-            target_year = year if year else datetime.now().year
+            target_year = year if year else get_current_year()
 
             cwlogger.info(
                 "GET_PLAYER_PICKS_START",
@@ -1337,7 +1338,7 @@ async def get_picks(
     """
     with Timer() as timer:
         try:
-            target_year = year if year else datetime.now().year
+            target_year = year if year else get_current_year()
 
             cwlogger.info(
                 "GET_PICKS_START",
@@ -1397,7 +1398,7 @@ async def draft_person(draft_request: DraftRequest):
     with Timer() as timer:
         try:
             db = DynamoDBClient()
-            current_year = datetime.now().year
+            current_year = get_current_year()
 
             cwlogger.info(
                 "DRAFT_START",
@@ -1599,7 +1600,7 @@ async def get_next_drafter():
             cwlogger.info(
                 "GET_NEXT_DRAFTER_START",
                 "Determining next drafter",
-                data={"year": datetime.now().year}
+                data={"year": get_current_year()}
             )
 
             # Use the optimized picks service
@@ -1644,7 +1645,7 @@ async def get_picks_counts(
     """
     with Timer() as timer:
         try:
-            target_year = year if year else datetime.now().year
+            target_year = year if year else get_current_year()
 
             cwlogger.info(
                 "GET_PICKS_COUNTS_START",
@@ -1691,47 +1692,10 @@ async def get_picks_by_person(
 ):
     """
     Get all picks for a specific person across all players.
-    HOTFIX: Added fallback logic for 2026 migration issues.
     """
     with Timer() as timer:
         try:
-            # HOTFIX: Implement safe year handling
-            def get_safe_year(requested_year):
-                if requested_year is not None:
-                    return requested_year
-                
-                current_year = datetime.now().year
-                
-                # If current year is 2026, check if we have data
-                if current_year == 2026:
-                    try:
-                        # Quick check for 2026 draft order
-                        db_test = DynamoDBClient()
-                        response = db_test.table.query(
-                            KeyConditionExpression="PK = :pk",
-                            ExpressionAttributeValues={':pk': 'YEAR#2026'},
-                            Limit=1
-                        )
-                        
-                        if not response.get('Items'):
-                            cwlogger.warning(
-                                "YEAR_FALLBACK_2026",
-                                "No 2026 draft order found, falling back to 2025",
-                                data={"requested_year": current_year, "fallback_year": 2025}
-                            )
-                            return 2025
-                    except Exception as e:
-                        cwlogger.error(
-                            "YEAR_CHECK_ERROR_2026",
-                            "Error checking 2026 data, falling back to 2025",
-                            error=e
-                        )
-                        return 2025
-                
-                return current_year
-            
-            # Use safe year logic
-            target_year = get_safe_year(year)
+            target_year = year if year is not None else get_current_year()
             
             # Verify person exists first to return a proper 404 if needed
             db = DynamoDBClient()
@@ -1766,7 +1730,7 @@ async def get_picks_by_person(
                 else:
                     # Search target year and previous years as fallback
                     years_to_search = [target_year]
-                    if target_year == datetime.now().year:
+                    if target_year == get_current_year():
                         years_to_search.extend([target_year - 1, target_year - 2])
                 
                 all_picks = []
@@ -1933,7 +1897,7 @@ async def get_leaderboard(
     with Timer() as timer:
         try:
             # Use current year if none specified
-            target_year = year if year else datetime.now().year
+            target_year = year if year else get_current_year()
 
             cwlogger.info(
                 "LEADERBOARD_START",

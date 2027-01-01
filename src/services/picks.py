@@ -5,6 +5,7 @@ from ..models.deadpool import PickDetail, PicksCountEntry, LeaderboardEntry
 from ..utils.dynamodb import DynamoDBClient
 from ..utils.caching import reporting_cache, next_drafter_cache
 from ..utils.logging import cwlogger
+from ..utils.season import current_year
 
 
 class PicksService:
@@ -24,7 +25,7 @@ class PicksService:
         Get all picks for a given year with optimized batch operations.
         Uses caching to improve performance.
         """
-        target_year = year if year else datetime.now().year
+        target_year = year if year else current_year()
         
         # Include pagination parameters in the cache key
         if limit is not None:
@@ -163,7 +164,7 @@ class PicksService:
 
     async def get_picks_counts(self, year: Optional[int] = None) -> Dict[str, Any]:
         """Get pick counts for all players with optimized batch operations."""
-        target_year = year if year else datetime.now().year
+        target_year = year if year else current_year()
         cache_key = f"picks_counts_{target_year}"
 
         return await reporting_cache.get_or_compute(
@@ -226,7 +227,7 @@ class PicksService:
 
     async def get_next_drafter(self) -> Dict[str, Any]:
         """Get the next player who should draft with optimized batch operations."""
-        target_year = datetime.now().year
+        target_year = current_year()
         cache_key = f"next_drafter_{target_year}"
 
         # Using next_drafter_cache which has a 30 second TTL
@@ -321,7 +322,7 @@ class PicksService:
 
     async def invalidate_picks_cache(self, year: Optional[int] = None) -> None:
         """Invalidate all picks-related caches for a specific year."""
-        target_year = year if year else datetime.now().year
+        target_year = year if year else current_year()
         
         # Get all cache keys
         all_cache_keys = list(reporting_cache._cache.keys())
@@ -343,7 +344,7 @@ class PicksService:
     
     async def get_leaderboard(self, year: Optional[int] = None) -> Dict[str, Any]:
         """Get the leaderboard with optimized batch operations and caching."""
-        target_year = year if year else datetime.now().year
+        target_year = year if year else current_year()
         cache_key = f"leaderboard_{target_year}"
         
         return await reporting_cache.get_or_compute(
@@ -438,7 +439,7 @@ class PicksService:
         
         # Get all players
         players_by_id = {}  # Store players by ID to avoid duplicates
-        years_to_search = [y for y in range(2020, datetime.now().year + 1)]
+        years_to_search = [y for y in range(2020, current_year() + 1)]
         
         # If year is specified, only search that year
         if year is not None:
@@ -559,7 +560,7 @@ class PicksService:
                 # This ensures we find picks from previous years
                 years_to_search = {order["year"] for order in draft_orders}
                 # Add some common years to ensure we catch all picks
-                for y in range(2020, datetime.now().year + 1):
+                for y in range(2020, current_year() + 1):
                     years_to_search.add(y)
                 print(f"DEBUG: Searching all years: {years_to_search}")
             

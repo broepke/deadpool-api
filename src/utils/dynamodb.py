@@ -4,6 +4,7 @@ from decimal import Decimal
 from datetime import datetime
 from fastapi import HTTPException
 from .logging import cwlogger, Timer
+from .season import current_year
 
 
 class DynamoDBClient:
@@ -57,7 +58,7 @@ class DynamoDBClient:
     async def get_players(self, year: Optional[int] = None) -> List[Dict[str, Any]]:
         """Get players from DynamoDB, optionally filtered by year."""
         # Default to current year if not specified
-        target_year = year if year else datetime.now().year
+        target_year = year if year else current_year()
 
         with Timer() as timer:
             try:
@@ -384,7 +385,7 @@ class DynamoDBClient:
                     return None
 
             # Get draft order for the player
-            target_year = year if year else datetime.now().year
+            target_year = year if year else current_year()
             # Extract clean player ID (without PLAYER# prefix) for draft order lookup
             clean_player_id = player_id.replace("PLAYER#", "")
 
@@ -611,7 +612,7 @@ class DynamoDBClient:
                     "id": player_id,
                     "name": f"{first_name} {last_name}".strip(),
                     "draft_order": updates.get("draft_order") or 0,
-                    "year": updates.get("year") or datetime.now().year,
+                    "year": updates.get("year") or current_year(),
                 }
             return updated_player
 
@@ -626,7 +627,7 @@ class DynamoDBClient:
         Get draft order for a specific year.
         """
         try:
-            target_year = year if year else datetime.now().year
+            target_year = year if year else current_year()
             
             # Query for all draft order records for the year
             response = self.table.query(
@@ -677,7 +678,7 @@ class DynamoDBClient:
         Update draft order for a player.
         """
         try:
-            target_year = year if year else datetime.now().year
+            target_year = year if year else current_year()
             
             # Create or update draft order record
             year_key = f"YEAR#{target_year}"
@@ -763,7 +764,7 @@ class DynamoDBClient:
             Dictionary with player_id, person_id, year, and timestamp
         """
         try:
-            target_year = year if year else datetime.now().year
+            target_year = year if year else current_year()
             
             # Create pick record
             timestamp = datetime.utcnow().isoformat()

@@ -1,11 +1,12 @@
 import logging
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from src.routers import deadpool, reporting
 from src.models.deadpool import RoutesResponse
 from src.middleware.logging import LoggingMiddleware
+from src.services.rollover import ensure_current_season
 from src.utils.logging import cwlogger
 
 # Configure logging
@@ -52,9 +53,11 @@ app.add_middleware(
     allow_headers=["*"],  # Allows all headers
 )
 
-# Include routers
-app.include_router(deadpool.router)
-app.include_router(reporting.router)  # Add reporting router
+# Include routers. Every API request first makes sure the current season exists,
+# which is what rolls the game over automatically on January 1st.
+season_ready = [Depends(ensure_current_season)]
+app.include_router(deadpool.router, dependencies=season_ready)
+app.include_router(reporting.router, dependencies=season_ready)
 
 @app.get("/", response_model=RoutesResponse)
 async def get_routes():
