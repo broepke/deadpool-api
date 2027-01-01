@@ -628,9 +628,11 @@ class DynamoDBClient:
                 status_code=500, detail=f"Error updating player: {str(e)}"
             )
 
-    async def get_draft_order(self, year: Optional[int] = None) -> List[Dict[str, Any]]:
+    async def get_draft_order(
+        self, year: Optional[int] = None, player_id: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
         """
-        Get draft order for a specific year.
+        Get draft order for a specific year, optionally for one player.
         """
         try:
             target_year = year if year else current_year()
@@ -650,11 +652,13 @@ class DynamoDBClient:
                 parts = item["SK"].split("#")
                 if len(parts) >= 4:
                     draft_order = int(parts[1])
-                    player_id = parts[3]
+                    order_player_id = parts[3]
+                    if player_id and order_player_id != player_id:
+                        continue
                     
                     # Get player details
                     player_response = self.table.get_item(
-                        Key={"PK": f"PLAYER#{player_id}", "SK": "DETAILS"}
+                        Key={"PK": f"PLAYER#{order_player_id}", "SK": "DETAILS"}
                     )
                     player = player_response.get("Item")
                     
@@ -663,7 +667,7 @@ class DynamoDBClient:
                         last_name = player.get("LastName", "")
                         
                         draft_orders.append({
-                            "player_id": player_id,
+                            "player_id": order_player_id,
                             "player_name": f"{first_name} {last_name}".strip(),
                             "draft_order": draft_order,
                             "year": target_year,

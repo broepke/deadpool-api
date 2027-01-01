@@ -8,9 +8,11 @@ from ..models.reporting import (
     PlayerAnalyticsResponse,
     SeasonResponse,
     HistoryResponse,
+    ScoutingResponse,
 )
 from ..services.history import HistoryService
 from ..services.reporting import ReportingService
+from ..services.scouting import ScoutingService
 from ..utils.dynamodb import DynamoDBClient
 from ..utils.logging import cwlogger, Timer
 from ..utils.season import current_year
@@ -81,6 +83,26 @@ async def get_history():
             )
             raise HTTPException(
                 status_code=500, detail="An error occurred while retrieving the history"
+            )
+
+@router.get("/scouting", response_model=ScoutingResponse)
+async def get_scouting():
+    """Get each player's projected points for this season, and each pick's odds."""
+    with Timer() as timer:
+        try:
+            scouting = await ScoutingService(DynamoDBClient()).get_scouting()
+            cwlogger.info(
+                "GET_SCOUTING_COMPLETE", "Successfully retrieved scouting report",
+                data={"elapsed_ms": timer.elapsed_ms},
+            )
+            return {"message": "Successfully retrieved scouting report", "data": scouting}
+        except Exception as e:
+            cwlogger.error(
+                "GET_SCOUTING_ERROR", "Error retrieving scouting report",
+                error=e, data={"elapsed_ms": timer.elapsed_ms},
+            )
+            raise HTTPException(
+                status_code=500, detail="An error occurred while retrieving the scouting report"
             )
 
 @router.get("/overview", response_model=OverviewResponse)

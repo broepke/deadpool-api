@@ -42,7 +42,7 @@ Request flow: API Gateway → `lambda_function.lambda_handler` (Mangum, `lifespa
 - **`src/routers/deadpool.py`** — the bulk of the API under prefix `/api/v1/deadpool` (players, people, picks, draft order, the `/draft` action, leaderboard, profile/phone verification).
 - **`src/routers/reporting.py`** — analytics endpoints under `/api/v1/deadpool/reporting`.
 - **`src/routers/admin.py`** — admin-only actions under `/api/v1/deadpool/admin` (record or undo a death, draft for a player).
-- **`src/services/`** — business logic split out from routers: `picks.py`, `reporting.py`, `history.py` (all-time standings and results by age), `search.py`.
+- **`src/services/`** — business logic split out from routers: `picks.py`, `reporting.py`, `history.py` (all-time standings and results by age), `scouting.py` (projections from the CDC life table in `src/utils/mortality.py`), `search.py`.
 - **`src/utils/dynamodb.py`** — `DynamoDBClient`, the single gateway to DynamoDB. All key construction/parsing lives here.
 - **`src/utils/logging.py` + `src/middleware/logging.py`** — structured JSON logging for CloudWatch Insights (see below).
 

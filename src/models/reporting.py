@@ -159,3 +159,32 @@ class HistoryResponse(BaseModel):
     """Response model for the history report."""
     message: str
     data: History
+
+class ScoutedPick(BaseModel):
+    """A living pick's odds for the rest of the season. Empty without a birth date."""
+    person_id: str
+    name: str
+    age: Optional[int]
+    chance: Optional[float]
+    points: Optional[int]
+    expected_points: Optional[float]
+
+class ScoutedPlayer(BaseModel):
+    """A player's points so far plus what their living picks should add."""
+    player_id: str
+    player_name: str
+    score: int
+    projected: float
+    hit_chance: float
+    average_age: Optional[float]
+    picks: List[ScoutedPick]
+
+class Scouting(BaseModel):
+    """Every player's outlook for the current season, strongest first."""
+    year: int
+    players: List[ScoutedPlayer]
+
+class ScoutingResponse(BaseModel):
+    """Response model for the scouting report."""
+    message: str
+    data: Scouting
