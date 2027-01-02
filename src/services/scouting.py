@@ -10,6 +10,7 @@ from typing import Any, Dict, List
 from ..utils.caching import reporting_cache
 from ..utils.dynamodb import DynamoDBClient
 from ..utils.mortality import outlook
+from ..utils.scoring import points_for
 from ..utils.season import SEASON_TIMEZONE
 from .reporting import ReportingService
 
@@ -73,7 +74,7 @@ class ScoutingService:
             else:
                 age = today.year - born.year - ((today.month, today.day) < (born.month, born.day))
                 chance, expected = outlook(born, today, season_end)
-                row.update(age=age, chance=chance, points=50 + (100 - age),
+                row.update(age=age, chance=chance, points=points_for(age, today.year),
                            expected_points=expected)
             assessed.append(row)
         assessed.sort(key=lambda p: (-(p["expected_points"] or 0), p["name"]))

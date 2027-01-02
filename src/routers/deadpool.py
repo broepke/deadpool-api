@@ -27,6 +27,7 @@ from ..models.deadpool import (
     PlayerProfileUpdate,
     ProfileUpdateResponse,
     SearchResponse,
+    ScoringResponse,
 )
 from ..services.search import SearchService
 from ..services.history import FIRST_SEASON
@@ -36,6 +37,7 @@ from ..utils.admin import require_admin, require_self, require_self_or_admin
 from ..utils.caching import clear_caches
 from ..utils.dynamodb import DynamoDBClient
 from ..utils.logging import cwlogger, Timer
+from ..utils.scoring import rule_for
 from ..utils.season import current_year as get_current_year
 from ..utils.name_matching import names_match, get_player_name
 from ..utils.sns import (
@@ -1928,6 +1930,22 @@ async def get_picks_by_person(
             }
 
 
+@router.get("/scoring", response_model=ScoringResponse)
+async def get_scoring(
+    year: Optional[int] = Query(
+        None, description="The season to get the rule for (defaults to current year)"
+    ),
+):
+    """What a death scores at each age in a season. The last age covers anyone older."""
+    target_year = year if year else get_current_year()
+    rule = rule_for(target_year)
+    return {
+        "year": target_year,
+        "rule": rule.name,
+        "points": [{"age": age, "points": points} for age, points in enumerate(rule.points)],
+    }
+
+
 @router.get("/leaderboard", response_model=LeaderboardResponse)
 async def get_leaderboard(
     year: Optional[int] = Query(
@@ -1938,7 +1956,7 @@ async def get_leaderboard(
     """
     Get the leaderboard for a specific year.
     Players are scored based on their dead celebrity picks:
-    Score = sum of (50 + (100 - Age)) for each dead celebrity
+    Each death scores points by age, under that season's rule (see utils/scoring.py)
     """
     with Timer() as timer:
         try:

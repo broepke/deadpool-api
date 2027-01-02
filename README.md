@@ -1033,7 +1033,7 @@ The response includes:
 GET /api/v1/deadpool/leaderboard
 ```
 
-Returns a ranked list of players based on their scores for a given year. The score for each player is calculated as the sum of `50 + (100 - Age)` for each of their celebrity picks that are deceased (have a DeathDate).
+Returns a ranked list of players based on their scores for a given year. The score for each player is the sum of the points for each of their celebrity picks who died that year. Points depend on age at death and the season's scoring rule in `src/utils/scoring.py` (`50 + (100 - Age)` for every season so far).
 
 Optional query parameter:
 

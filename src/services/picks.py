@@ -5,6 +5,7 @@ from ..models.deadpool import PickDetail, PicksCountEntry, LeaderboardEntry
 from ..utils.dynamodb import DynamoDBClient
 from ..utils.caching import reporting_cache, next_drafter_cache
 from ..utils.logging import cwlogger
+from ..utils.scoring import points_for
 from ..utils.season import current_year
 
 
@@ -391,7 +392,7 @@ class PicksService:
                             if death_year == target_year:
                                 # Person died in target year, calculate score
                                 age = metadata.get("Age", 0)
-                                pick_score = 50 + (100 - age)
+                                pick_score = points_for(age, target_year)
                                 total_score += pick_score
                 
                 # Create leaderboard entry

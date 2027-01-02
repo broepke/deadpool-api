@@ -5,6 +5,7 @@ from typing import Any, Dict, Optional
 
 from ..utils.caching import reporting_cache
 from ..utils.dynamodb import DynamoDBClient
+from ..utils.scoring import points_for
 from ..utils.season import current_year
 
 FIRST_SEASON = 2023
@@ -69,7 +70,7 @@ class HistoryService:
                 metadata = person["metadata"]
                 points = 0
                 if (metadata.get("DeathDate") or "").startswith(f"{year}-"):
-                    points = 50 + (100 - metadata.get("Age", 0))
+                    points = points_for(metadata.get("Age", 0), year)
                     scores[year][player_id] += points
                     hits[player_id] += 1
 

@@ -3,6 +3,7 @@ from datetime import date, datetime
 from typing import Any, Dict, Optional
 
 from ..utils.dynamodb import DynamoDBClient
+from ..utils.scoring import points_for
 from ..utils.season import SEASON_TIMEZONE, current_year
 
 
@@ -80,7 +81,7 @@ class DeathRecorder:
         await self.db.record_death(
             person_id, death_date.isoformat(), birth_date.isoformat(), age
         )
-        return {"name": person["name"], "age": age, "points": 50 + (100 - age)}
+        return {"name": person["name"], "age": age, "points": points_for(age, death_date.year)}
 
     async def undo(self, person_id: str) -> Dict[str, Any]:
         """Remove a death that was recorded by hand."""

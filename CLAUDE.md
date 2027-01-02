@@ -69,7 +69,7 @@ Conventions that matter when touching `dynamodb.py`:
 - **Draft (`POST /draft`)** uses fuzzy name matching (`src/utils/name_matching.py`, rapidfuzz, 0.85 threshold) to find an existing Person and to reject a duplicate pick within the current year. New people are created on draft if no match. Anyone who has already died is rejected, using our own `DeathDate` and a live Wikipedia/Wikidata lookup (`src/services/life_status.py`); if the lookup fails the draft goes ahead.
 - **Death detection** is done by the separate `deadpool-status` project and needs a `WikiID` on the Person. Someone without one will never be marked as dead.
 - **Next drafter** rotation: players with `< 20` active (alive) picks, sorted by total pick count then draft order; first one is up.
-- **Scoring**: a death scores `50 + (100 - age)` (see `src/services/reporting.py`).
+- **Scoring**: points depend on age at death and the season's rule. Always use `points_for(age, year)` from `src/utils/scoring.py`; never write the formula inline. A rule in `RULES` applies from its first season until the next one starts, and a season's rule must not change once it is being played. `ODDS_CAPPED` is defined but not in use. `GET /scoring?year=` returns the table.
 - Year defaults to `current_year()` (`src/utils/season.py`) throughout when not passed explicitly. It flips at midnight US Eastern; don't use `datetime.now().year`, since Lambda runs in UTC. The frontend's `seasonUtils.ts` uses the same rule.
 
 ### Access control

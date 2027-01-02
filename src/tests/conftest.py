@@ -10,6 +10,7 @@ import pytest
 from src.main import app
 from src.services.rollover import ensure_current_season
 from src.utils.caching import reporting_cache, next_drafter_cache
+from src.utils.scoring import ORIGINAL
 
 
 @pytest.fixture(autouse=True)
@@ -34,3 +35,10 @@ def no_wikipedia():
     """Keep draft tests off the network; tests that need an answer set one."""
     with patch("src.routers.deadpool.look_up_person", return_value=None) as mock:
         yield mock
+
+
+@pytest.fixture(autouse=True)
+def original_scoring():
+    """Keep tests that check points independent of which rule is in force."""
+    with patch.dict("src.utils.scoring.RULES", {2023: ORIGINAL}, clear=True):
+        yield

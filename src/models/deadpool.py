@@ -338,3 +338,16 @@ class LeaderboardResponse(BaseModel):
     
     message: str
     data: List[LeaderboardEntry]
+
+
+class AgePoints(BaseModel):
+    age: int
+    points: int
+
+
+class ScoringResponse(BaseModel):
+    """A season's scoring rule, as points for each age at death."""
+
+    year: int
+    rule: str
+    points: List[AgePoints]

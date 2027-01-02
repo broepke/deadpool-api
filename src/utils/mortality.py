@@ -3,6 +3,8 @@ import math
 from datetime import date, timedelta
 from typing import Tuple
 
+from .scoring import points_for
+
 # Chance of dying within a year at each age, 0 to 99, for the whole US
 # population. From the CDC's United States Life Tables, 2023, Table 1:
 # https://ftp.cdc.gov/pub/Health_Statistics/NCHS/Publications/NVSR/74-06/Table01.xlsx
@@ -41,7 +43,7 @@ def outlook(born: date, start: date, end: date) -> Tuple[float, float]:
         age = day.year - born.year - (day < _birthday(born, day.year))
         until = min(end, _birthday(born, born.year + age + 1))
         survives = (1 - annual_risk(age)) ** ((until - day) / timedelta(days=365.25))
-        points += alive * (1 - survives) * (50 + (100 - age))
+        points += alive * (1 - survives) * points_for(age, day.year)
         alive *= survives
         day = until
     return 1 - alive, points

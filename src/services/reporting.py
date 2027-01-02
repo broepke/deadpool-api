@@ -4,6 +4,7 @@ from typing import Dict, Optional, Any
 from collections import defaultdict
 from ..utils.dynamodb import DynamoDBClient
 from ..utils.caching import reporting_cache
+from ..utils.scoring import points_for
 from ..utils.season import current_year
 
 class ReportingService:
@@ -337,8 +338,7 @@ class ReportingService:
                                 if death_year == target_year:
                                     total_deaths += 1
                                     group["death_count"] += 1
-                                    # Calculate score: 50 + (100 - age)
-                                    score = 50 + (100 - age)
+                                    score = points_for(age, target_year)
                                     group["total_score"] += score
                             break
 
@@ -570,8 +570,7 @@ class ReportingService:
                 
                 # Add each death event with its date and cumulative score
                 for event in death_events:
-                    # Calculate individual score for this death: 50 + (100 - age)
-                    individual_score = 50 + (100 - event["age"])
+                    individual_score = points_for(event["age"], target_year)
                     
                     # Add to running total
                     running_total += individual_score
@@ -601,7 +600,7 @@ class ReportingService:
                         continue
                         
                     age = person.get("metadata", {}).get("Age", 0)
-                    potential_score = 50 + (100 - age)
+                    potential_score = points_for(age, target_year)
                     total_potential_points += potential_score
                     
                     # Check if the person is still alive (no death date or death date in future years)
@@ -696,7 +695,7 @@ class ReportingService:
                     "person_id": pick["person_id"],
                     "person_name": person["name"],
                     "age": metadata.get("Age"),
-                    "points": 50 + (100 - metadata.get("Age", 0)),
+                    "points": points_for(metadata.get("Age", 0), target_year),
                     "player_id": player_id,
                     "player_name": names[player_id],
                 })
