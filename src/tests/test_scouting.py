@@ -6,6 +6,7 @@ import pytest
 
 from ..services.scouting import ScoutingService
 from ..utils.dynamodb import DynamoDBClient
+from ..utils import scoring
 from ..utils.mortality import annual_risk, outlook
 from .test_deadpool_router import BASE, client
 
@@ -63,6 +64,20 @@ async def test_scouting_report():
     assert [(p["name"], p["age"]) for p in a["picks"]] == [("Young", 37), ("Mystery", None)]
     assert a["average_age"] == 37
     assert (c["projected"], c["hit_chance"], c["average_age"]) == (0, 0, None)
+
+
+async def test_scouting_report_follows_the_seasons_rule():
+    with patch("src.services.scouting._today", return_value=date(2027, 6, 1)), \
+         patch.dict(scoring.RULES, {2027: scoring.ODDS_CAPPED}):
+        report = await ScoutingService(DB()).get_scouting()
+    players = {p["player_id"]: p for p in report["players"]}
+    old, young = players["b"]["picks"][0], players["a"]["picks"][0]
+    assert players["b"]["score"] == 50  # died at 80
+    assert (old["age"], old["points"]) == (97, 21)
+    assert (young["age"], young["points"]) == (37, 150)
+    for pick in (old, young):
+        assert pick["expected_points"] == pytest.approx(pick["chance"] * pick["points"])
+    assert players["b"]["projected"] == pytest.approx(50 + old["expected_points"])
 
 
 @pytest.mark.parametrize("query, expected", [("", ["p2", "p1"]), ("&player_id=p1", ["p1"])])

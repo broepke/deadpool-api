@@ -3,8 +3,9 @@ from datetime import date, datetime
 from typing import Any, Dict, Optional
 
 from ..utils.dynamodb import DynamoDBClient
-from ..utils.scoring import points_for
+from ..utils.scoring import points_for, rule_for
 from ..utils.season import SEASON_TIMEZONE, current_year
+from .history import FIRST_SEASON
 
 
 class DeathRecordError(ValueError):
@@ -55,7 +56,12 @@ class DeathRecorder:
             if p["metadata"].get("DeathSource") == "manual"
         ]
         recorded.sort(key=lambda p: p["death_date"], reverse=True)
-        return {"living": living, "recorded": recorded}
+        return {
+            "living": living,
+            "recorded": recorded,
+            # Points by age for each season, to preview a death before saving it
+            "points": {y: list(rule_for(y).points) for y in range(FIRST_SEASON, year + 1)},
+        }
 
     async def record(
         self, person_id: str, death_date: date, birth_date: Optional[date]

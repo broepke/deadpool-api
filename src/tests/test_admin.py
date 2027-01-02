@@ -4,6 +4,7 @@ from unittest.mock import patch
 import pytest
 
 from ..services import deaths
+from ..utils import scoring
 from ..utils.dynamodb import DynamoDBClient
 from .test_deadpool_router import PLAYERS, FakeDB, caller
 
@@ -76,6 +77,18 @@ def test_record_and_undo(db):
 
     assert boss.delete(f"{BASE}/people/known/death").status_code == 200
     assert "DeathDate" not in db._people["known"]["metadata"]
+
+
+def test_points_follow_the_season_of_the_death(db):
+    with patch.dict(scoring.RULES, {2027: scoring.ODDS_CAPPED}):
+        boss = caller("boss")
+        points = boss.get(f"{BASE}/deaths").json()["data"]["points"]
+        assert (points["2026"][76], points["2027"][76]) == (74, 62)
+        late = boss.post(f"{BASE}/people/known/death", json={"death_date": "2026-12-31"})
+        assert late.json()["data"]["points"] == 74
+        boss.delete(f"{BASE}/people/known/death")
+        new = boss.post(f"{BASE}/people/known/death", json={"death_date": "2027-01-02"})
+        assert new.json()["data"]["points"] == 62
 
 
 @pytest.mark.parametrize("person, body, message", [
