@@ -19,6 +19,10 @@ def test_finished_seasons_keep_the_original_rule(year):
     assert [points_for(age, year) for age in range(126)] == [150 - age for age in range(126)]
 
 
+def test_2027_uses_the_odds_capped_rule():
+    assert rule_for(2027) is ODDS_CAPPED
+
+
 def test_odds_capped_points_are_frozen():
     ages = (0, 53, 54, 60, 65, 70, 75, 80, 85, 90, 95, 100)
     assert [ODDS_CAPPED.points[age] for age in ages] == [

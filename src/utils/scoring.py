@@ -27,6 +27,7 @@ ODDS_CAPPED = ScoringRule("odds-capped", (150,) * 54 + (
 # add a line for the next season instead.
 RULES = {
     2023: ORIGINAL,
+    2027: ODDS_CAPPED,
 }
 
 
